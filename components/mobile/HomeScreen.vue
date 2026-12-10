@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
-import { ArrowDownLeft, ArrowDownToLine, ArrowUpRight, QrCode, Send, ShieldCheck } from 'lucide-vue-next';
-import { useAccountStore } from '~/stores/accountStore';
+import { ArrowDownLeft, ArrowDownToLine, ArrowUpRight, QrCode, Send, ShieldCheck, Sparkles } from 'lucide-vue-next';
+import { useAccountStore, MINIMUM_BALANCE, ANNUAL_INTEREST_RATE } from '~/stores/accountStore';
 
 const accountStore = useAccountStore();
 
@@ -9,6 +9,21 @@ const transferOpen = ref(false);
 const transferPrefill = ref('');
 const depositOpen = ref(false);
 const scanOpen = ref(false);
+const interestNotice = ref('');
+
+const annualRateLabel = `${(ANNUAL_INTEREST_RATE * 100).toFixed(1)}% p.a.`;
+
+const simulateDailyInterest = () => {
+  const res = accountStore.creditDailyInterest();
+  if (res.ok) {
+    interestNotice.value = `+${formatPHP(res.interest)} interest credited`;
+  } else {
+    interestNotice.value = res.error;
+  }
+  setTimeout(() => {
+    interestNotice.value = '';
+  }, 3500);
+};
 
 const CARD_CLASS = 'rounded-2xl border border-slate-200/80 bg-white/75 shadow-sm backdrop-blur-md transition-colors duration-300 dark:border-slate-800/80 dark:bg-slate-900/60 dark:shadow-none';
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
@@ -70,8 +85,35 @@ const onScanned = (recipient) => {
         </span>
       </div>
 
-      <p class="text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">
-        {{ formatPHP(accountStore.account.balance) }}
+      <div>
+        <p class="text-4xl sm:text-[2.65rem] font-bold tracking-tight tabular-nums leading-none text-slate-900 dark:text-white">
+          {{ formatPHP(accountStore.account.balance) }}
+        </p>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:ring-slate-700">
+            Maintaining Balance: {{ formatPHP(MINIMUM_BALANCE) }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Savings & Daily Interest Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 dark:bg-emerald-500/10">
+        <div class="flex items-center gap-1.5">
+          <Sparkles aria-hidden="true" class="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+          <span class="text-[10px] font-medium text-emerald-800 dark:text-emerald-300">
+            {{ annualRateLabel }} • Credited Daily
+          </span>
+        </div>
+        <button
+          type="button"
+          @click="simulateDailyInterest"
+          :class="`rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300 dark:hover:bg-emerald-500/30 ${FOCUS_RING}`"
+        >
+          Simulate 1 Day Interest
+        </button>
+      </div>
+      <p v-if="interestNotice" class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        {{ interestNotice }}
       </p>
 
       <div class="flex items-end justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-700/60">

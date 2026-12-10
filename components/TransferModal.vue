@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { X, AlertCircle, Check } from 'lucide-vue-next';
-import { useAccountStore } from '~/stores/accountStore';
+import { useAccountStore, MINIMUM_BALANCE } from '~/stores/accountStore';
 
 const props = defineProps({
   isOpen: Boolean,
@@ -51,17 +51,22 @@ const handleSubmit = () => {
     return;
   }
 
+  const result = accountStore.transferFunds({
+    amount: numAmount,
+    destination: destination.value,
+    description: description.value.trim() || 'Fund Transfer'
+  });
+
+  if (result && !result.ok) {
+    error.value = result.error;
+    return;
+  }
+
   receipt.value = {
     amount: numAmount,
     destination: destination.value.trim(),
     ref: createReference()
   };
-
-  accountStore.transferFunds({
-    amount: numAmount,
-    destination: destination.value,
-    description: description.value.trim() || 'Fund Transfer'
-  });
 
   destination.value = '';
   amount.value = '';
@@ -107,6 +112,7 @@ const handleSubmit = () => {
                         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">₱</span>
                         <input id="amount" type="number" step="0.01" v-model="amount" placeholder="0.00" :class="`${INPUT_CLASS} py-2 pl-8 pr-3 font-mono`" />
                       </div>
+                      <p class="mt-1 text-[11px] text-slate-400 dark:text-slate-500">Maintaining balance of ₱{{ MINIMUM_BALANCE.toFixed(2) }} must remain in your account.</p>
                     </div>
 
                     <div>

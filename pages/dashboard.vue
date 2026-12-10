@@ -3,9 +3,9 @@ import { ref, computed } from 'vue';
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, ChevronDown,
   ChevronsUpDown, CreditCard, FileText, LayoutDashboard, LifeBuoy, Menu,
-  Search, Settings, ShieldCheck, Smartphone, X
+  QrCode, Search, Settings, ShieldCheck, Smartphone, Sparkles, X
 } from 'lucide-vue-next';
-import { useAccountStore } from '~/stores/accountStore';
+import { useAccountStore, MINIMUM_BALANCE, ANNUAL_INTEREST_RATE } from '~/stores/accountStore';
 
 /* -------------------------------------------------------------------------- */
 /*  State & Store Configuration                                               */
@@ -15,8 +15,24 @@ const accountStore = useAccountStore();
 const currentView = ref('dashboard');
 const navOpen = ref(false);
 const modalOpen = ref(false);
+const qrOpen = ref(false);
 const activeTab = ref('all');
 const query = ref('');
+const interestNotice = ref('');
+
+const annualRateLabel = `${(ANNUAL_INTEREST_RATE * 100).toFixed(1)}% p.a.`;
+
+const simulateDailyInterest = () => {
+  const res = accountStore.creditDailyInterest();
+  if (res.ok) {
+    interestNotice.value = `+${formatPHP(res.interest)} daily interest credited`;
+  } else {
+    interestNotice.value = res.error;
+  }
+  setTimeout(() => {
+    interestNotice.value = '';
+  }, 3500);
+};
 
 const user = computed(() => accountStore.user);
 const account = computed(() => accountStore.account);
@@ -71,6 +87,13 @@ const TYPE_META = {
   deposit: { label: 'Deposit', icon: ArrowDownLeft },
   transfer: { label: 'Transfer', icon: ArrowUpRight },
   loan_repayment: { label: 'Loan Repayment', icon: Banknote },
+  interest: { label: 'Interest Credit', icon: Sparkles },
+  qr_payment: { label: 'QR Payment', icon: QrCode },
+  cashback: { label: 'Cashback', icon: ArrowDownLeft },
+  card_payment: { label: 'Card Payment', icon: CreditCard },
+  withdrawal: { label: 'Cash Withdrawal', icon: ArrowUpRight },
+  bills_payment: { label: 'Bills Payment', icon: FileText },
+  mobile_load: { label: 'Mobile Load', icon: Smartphone },
 };
 
 const STATUS_STYLES = {
@@ -243,9 +266,20 @@ const isCredit = (amount) => Number(amount) > 0;
             <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <!-- Balance Card -->
               <section :class="`${CARD_CLASS} flex flex-col p-5 xl:col-span-2`">
-                <div class="flex items-start justify-between gap-3">
-                  <h2 class="text-sm font-medium text-slate-600 dark:text-slate-300">Balance</h2>
-                  <button type="button" :class="PRIMARY_BUTTON" @click="modalOpen = true">Move money</button>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <h2 class="text-sm font-medium text-slate-600 dark:text-slate-300">Balance</h2>
+                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
+                      Maintaining Balance: {{ formatPHP(MINIMUM_BALANCE) }}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" @click="qrOpen = true" :class="`inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800 ${FOCUS_RING}`">
+                      <QrCode aria-hidden="true" class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                      QR Pay
+                    </button>
+                    <button type="button" :class="PRIMARY_BUTTON" @click="modalOpen = true">Move money</button>
+                  </div>
                 </div>
 
                 <div class="mt-3 py-4">
@@ -253,6 +287,26 @@ const isCredit = (amount) => Number(amount) > 0;
                     <span class="mr-2 font-medium text-slate-500 text-[clamp(1.5rem,3vw,4rem)] dark:text-slate-400">{{ splitBigAmount(account.balance).symbol }}</span>
                     {{ splitBigAmount(account.balance).rest }}
                   </p>
+                </div>
+
+                <!-- Savings & Daily Interest Bar -->
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3.5 py-2.5 dark:bg-emerald-500/10">
+                  <div class="flex items-center gap-2">
+                    <Sparkles aria-hidden="true" class="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span class="text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                      {{ annualRateLabel }} • Credited Daily
+                    </span>
+                    <span v-if="interestNotice" class="ml-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      ({{ interestNotice }})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    @click="simulateDailyInterest"
+                    :class="`rounded-lg bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/25 dark:text-emerald-300 dark:hover:bg-emerald-500/30 ${FOCUS_RING}`"
+                  >
+                    Simulate 1 Day Interest
+                  </button>
                 </div>
 
                 <div class="mt-auto pt-8">
@@ -402,6 +456,7 @@ const isCredit = (amount) => Number(amount) > 0;
     </div>
 
     <TransferModal :is-open="modalOpen" @close="modalOpen = false" :current-balance="account.balance" />
+    <QrScannerModal :is-open="qrOpen" @close="qrOpen = false" />
   </div>
 </template>
 

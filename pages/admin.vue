@@ -29,10 +29,14 @@ const activeCustomerCount = computed(() =>
   accountStore.customers.filter((customer) => customer.status === 'Active').length
 );
 
+const pendingKycCount = computed(() =>
+  accountStore.kycSubmissions.filter((k) => k.status === 'Pending').length
+);
+
 const kpis = computed(() => [
   { label: 'Total Bank Liquidity', value: phpFormatter.format(totalLiquidity.value.toNumber()), icon: Landmark, color: 'text-emerald-600 dark:text-emerald-500' },
   { label: 'Active Customers', value: activeCustomerCount.value, icon: UserCheck, color: 'text-blue-600 dark:text-blue-400' },
-  { label: 'Pending Approvals', value: accountStore.pendingApprovals.length, icon: ClipboardList, color: 'text-amber-600 dark:text-amber-400' },
+  { label: 'Pending KYC & Approvals', value: accountStore.pendingApprovals.length + pendingKycCount.value, icon: ClipboardList, color: 'text-amber-600 dark:text-amber-400' },
 ]);
 
 /* -------------------------------------------------------------------------- */

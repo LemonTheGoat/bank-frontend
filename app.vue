@@ -1,11 +1,17 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { useAccountStore } from '~/stores/accountStore';
 
 const route = useRoute();
+const accountStore = useAccountStore();
 
 const { theme, initTheme } = useTheme();
 initTheme();
+
+onMounted(() => {
+  accountStore.hydrateFromApi();
+});
 useHead({
   htmlAttrs: {
     class: computed(() => (theme.value === 'dark' ? 'dark' : ''))
