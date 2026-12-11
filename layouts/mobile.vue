@@ -6,10 +6,43 @@ import {
   Moon, Plus, QrCode, ReceiptText, Send, ShieldCheck, Smartphone, Sun
 } from 'lucide-vue-next';
 import { useAccountStore } from '~/stores/accountStore';
+import MobileSplashScreen from '~/components/mobile/MobileSplashScreen.vue';
 
+const SPLASH_STORAGE_KEY = 'sb_mobile_splash_seen';
+
+const nuxtApp = useNuxtApp();
 const route = useRoute();
 const accountStore = useAccountStore();
 const { theme, toggleTheme, syncFromDocument } = useTheme();
+
+// Keep SSR + initial client hydration matched (true) for zero-flash cold launches;
+// on subsequent client-side route transitions, skip immediately if already seen in this session.
+const shouldSkipInitialSplash =
+  import.meta.client &&
+  !nuxtApp.isHydrating &&
+  route.query.splash !== '1' &&
+  (() => {
+    try {
+      return window.sessionStorage.getItem(SPLASH_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  })();
+
+const showSplash = ref(!shouldSkipInitialSplash);
+const splashKey = ref(0);
+
+const handleSplashDone = () => {
+  showSplash.value = false;
+};
+
+const replaySplash = () => {
+  try {
+    window.sessionStorage.setItem(SPLASH_STORAGE_KEY, '1');
+  } catch {}
+  splashKey.value += 1;
+  showSplash.value = true;
+};
 
 const hubOpen = ref(false);
 const hubDepositOpen = ref(false);
@@ -38,6 +71,16 @@ onMounted(() => {
   document.documentElement.classList.add('mobile-shell-lock');
   document.body.classList.add('mobile-shell-lock');
   window.addEventListener('keydown', onKeydown);
+
+  try {
+    const forceReplay = route.query.splash === '1';
+    const seen = window.sessionStorage.getItem(SPLASH_STORAGE_KEY) === '1';
+    if (seen && !forceReplay) {
+      showSplash.value = false;
+    } else {
+      window.sessionStorage.setItem(SPLASH_STORAGE_KEY, '1');
+    }
+  } catch {}
 });
 
 onBeforeUnmount(() => {
@@ -110,6 +153,13 @@ const getPaneStyle = (index) => {
 
 <template>
   <div class="fixed inset-0 overflow-hidden overscroll-none bg-slate-100 font-['Outfit',sans-serif] text-slate-900 antialiased transition-colors duration-300 dark:bg-slate-900 dark:text-slate-100">
+    <!-- Branded launch splash (~1.4s); plays once per session or on live-demo replay -->
+    <MobileSplashScreen
+      v-if="showSplash"
+      :key="splashKey"
+      @done="handleSplashDone"
+    />
+
     <div class="mobile-app relative mx-auto flex h-full w-full max-w-md flex-col overflow-hidden border-x border-slate-200 bg-slate-50 transition-colors duration-300 dark:border-slate-800 dark:bg-slate-950">
       <!-- Placed at the top of the phone frame so client Teleports resolve immediately -->
       <div id="mobile-modal-root"></div>
@@ -123,10 +173,16 @@ const getPaneStyle = (index) => {
 
       <!-- ================= HEADER ================= -->
       <header class="relative z-10 flex items-center justify-between border-b border-slate-200/80 bg-white/75 px-4 py-3 backdrop-blur-md transition-colors duration-300 dark:border-white/[0.07] dark:bg-slate-900/60">
-        <div class="flex items-center gap-2">
-          <ShieldCheck aria-hidden="true" class="h-5 w-5 text-emerald-600 dark:text-emerald-500" />
+        <button
+          type="button"
+          @click="replaySplash"
+          title="Replay launch splash"
+          aria-label="SecureBank Mobile — tap to replay launch splash"
+          :class="`group flex items-center gap-2 rounded-md text-left transition-transform active:scale-95 ${FOCUS_RING}`"
+        >
+          <ShieldCheck aria-hidden="true" class="h-5 w-5 text-emerald-600 transition-transform duration-200 group-hover:scale-105 dark:text-emerald-500" />
           <span class="text-sm font-bold tracking-tight text-slate-900 dark:text-white">SecureBank Mobile</span>
-        </div>
+        </button>
         <div class="flex items-center gap-2">
           <button
             type="button"
