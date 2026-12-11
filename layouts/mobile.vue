@@ -1,17 +1,19 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import {
   ArrowDownToLine, Banknote, CreditCard, FileText, Home, LayoutGrid,
   Moon, Plus, QrCode, ReceiptText, Send, ShieldCheck, Smartphone, Sun
 } from 'lucide-vue-next';
 import { useAccountStore } from '~/stores/accountStore';
+import { parseQrFromQuery } from '~/utils/qrPayload';
 import MobileSplashScreen from '~/components/mobile/MobileSplashScreen.vue';
 
 const SPLASH_STORAGE_KEY = 'sb_mobile_splash_seen';
 
 const nuxtApp = useNuxtApp();
 const route = useRoute();
+const router = useRouter();
 const accountStore = useAccountStore();
 const { theme, toggleTheme, syncFromDocument } = useTheme();
 
@@ -48,9 +50,21 @@ const hubOpen = ref(false);
 const hubDepositOpen = ref(false);
 const hubTransferOpen = ref(false);
 const hubQrOpen = ref(false);
+const deepLinkQrTarget = ref(null);
 const hubWithdrawOpen = ref(false);
 const hubBillsOpen = ref(false);
 const hubLoadOpen = ref(false);
+
+const consumeQrDeepLink = () => {
+  const parsed = parseQrFromQuery(route.query);
+  if (!parsed) return false;
+  showSplash.value = false;
+  hubOpen.value = false;
+  deepLinkQrTarget.value = parsed;
+  hubQrOpen.value = true;
+  router.replace({ path: route.path, query: {} }).catch(() => {});
+  return true;
+};
 
 const phpFormatter = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const formattedBalance = computed(() => phpFormatter.format(Number(accountStore.account?.balance ?? 0)));
@@ -72,15 +86,23 @@ onMounted(() => {
   document.body.classList.add('mobile-shell-lock');
   window.addEventListener('keydown', onKeydown);
 
+  const openedFromQr = consumeQrDeepLink();
+
   try {
     const forceReplay = route.query.splash === '1';
     const seen = window.sessionStorage.getItem(SPLASH_STORAGE_KEY) === '1';
-    if (seen && !forceReplay) {
+    if (openedFromQr || (seen && !forceReplay)) {
       showSplash.value = false;
     } else {
       window.sessionStorage.setItem(SPLASH_STORAGE_KEY, '1');
     }
   } catch {}
+});
+
+watch(() => route.query.qr, (val) => {
+  if (val === '1') {
+    consumeQrDeepLink();
+  }
 });
 
 onBeforeUnmount(() => {
@@ -388,7 +410,11 @@ const getPaneStyle = (index) => {
         :current-balance="accountStore.account.balance"
         @close="hubTransferOpen = false"
       />
-      <QrScannerModal :is-open="hubQrOpen" @close="hubQrOpen = false" />
+      <QrScannerModal
+        :is-open="hubQrOpen"
+        :initial-target="deepLinkQrTarget"
+        @close="hubQrOpen = false; deepLinkQrTarget = null"
+      />
       <MobileWithdrawModal :is-open="hubWithdrawOpen" @close="hubWithdrawOpen = false" />
       <MobilePayBillsModal :is-open="hubBillsOpen" @close="hubBillsOpen = false" />
       <MobileBuyLoadModal :is-open="hubLoadOpen" @close="hubLoadOpen = false" />

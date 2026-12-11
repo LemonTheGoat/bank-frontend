@@ -288,7 +288,7 @@ export const useAccountStore = defineStore('account', {
       return { ok: true, interest: dailyInterest.toFixed(2) };
     },
 
-    payViaQr({ recipient, amount, qrType }) {
+    payViaQr({ recipient, recipientAccount = '', amount, qrType, reqId = '' }) {
       const payAmount = new Decimal(amount);
       if (!payAmount.isFinite() || payAmount.lte(0)) {
         return { ok: false, error: 'Payment amount must be greater than 0.' };
@@ -314,7 +314,7 @@ export const useAccountStore = defineStore('account', {
       this.transactions.unshift({
         id: now,
         source_account_id: this.account.id,
-        destination_account_id: recipient,
+        destination_account_id: recipientAccount || recipient,
         amount: `-${payAmount.toFixed(2)}`,
         type: 'qr_payment',
         status: 'completed',
@@ -348,13 +348,51 @@ export const useAccountStore = defineStore('account', {
       this.account.balance = updatedBalance.toFixed(2);
       this.syncPrimaryCustomerBalance();
 
+      const senderName = `${this.user?.first_name || 'SecureBank'} ${this.user?.last_name || 'User'}`.trim();
       this.logAudit('QR_PAYMENT', this.user?.email, `₱${payAmount.toFixed(2)} (${qrType}) to ${recipient}`, 'Success');
       this.syncApi('/api/transactions', {
         method: 'POST',
-        body: { action: 'qr_payment', recipient, amount: payAmount.toFixed(2), qrType },
+        body: {
+          action: 'qr_payment',
+          recipient,
+          recipientAccount,
+          senderName,
+          amount: payAmount.toFixed(2),
+          qrType,
+          reqId,
+        },
       });
 
       return { ok: true, cashback: cashbackAmount.toFixed(2) };
+    },
+
+    receiveQrPayment({ amount, senderName = 'SecureBank User', reqId = '' }) {
+      const incoming = new Decimal(amount || 0);
+      if (!incoming.isFinite() || incoming.lte(0)) return { ok: false };
+
+      // Guard against duplicate credit for the same QR session
+      if (reqId && this.transactions.some((tx) => tx.qr_req_id === reqId)) {
+        return { ok: true, duplicate: true };
+      }
+
+      const currentBalance = new Decimal(this.account.balance);
+      this.account.balance = currentBalance.plus(incoming).toFixed(2);
+      this.syncPrimaryCustomerBalance();
+
+      this.transactions.unshift({
+        id: Date.now(),
+        qr_req_id: reqId || undefined,
+        source_account_id: senderName,
+        destination_account_id: this.account.id,
+        amount: incoming.toFixed(2),
+        type: 'qr_receive',
+        status: 'completed',
+        description: `QR Payment Received from ${senderName}`,
+        created_at: new Date().toISOString(),
+      });
+
+      this.logAudit('QR_RECEIVED', this.user?.email, `+₱${incoming.toFixed(2)} from ${senderName}`, 'Success');
+      return { ok: true };
     },
 
     depositFunds(amount, method = 'Mobile Cash-In') {

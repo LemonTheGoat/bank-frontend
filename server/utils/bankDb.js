@@ -101,6 +101,18 @@ const createInitialDb = () => ({
 });
 
 const db = createInitialDb();
+const qrReceipts = new Map();
+
+export const getQrReceipt = (reqId) => qrReceipts.get(reqId) || null;
+
+const recordQrReceipt = (reqId, receipt) => {
+  if (!reqId) return;
+  qrReceipts.set(String(reqId), receipt);
+  if (qrReceipts.size > 200) {
+    const oldestKey = qrReceipts.keys().next().value;
+    if (oldestKey) qrReceipts.delete(oldestKey);
+  }
+};
 
 export const getBankDb = () => db;
 
@@ -325,6 +337,19 @@ export const executeTransaction = (payload = {}) => {
     db.account.balance = updatedBalance.toFixed(2);
     syncPrimaryCustomer();
     appendAudit('QR_PAYMENT', db.user?.email, `₱${check.amount.toFixed(2)} (${qrType}) to ${recipient}`, 'Success');
+
+    if (payload.reqId) {
+      recordQrReceipt(payload.reqId, {
+        reqId: String(payload.reqId),
+        recipient,
+        recipientAccount: payload.recipientAccount || '',
+        senderName: payload.senderName || `${db.user?.first_name || 'SecureBank'} ${db.user?.last_name || 'User'}`.trim(),
+        amount: check.amount.toFixed(2),
+        qrType,
+        paidAt: new Date(now).toISOString(),
+      });
+    }
+
     return {
       ok: true,
       balance: db.account.balance,
