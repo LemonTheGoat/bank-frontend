@@ -112,6 +112,7 @@ const close = () => {
       class="liquid-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/80"
       @click.self="close"
     >
+      <ConfettiBurst v-if="receipt" />
       <Transition appear name="liquid-modal">
         <div v-if="isOpen" class="mx-auto flex w-full max-w-md justify-center px-4">
           <div class="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-xl backdrop-blur-md transition-colors duration-300 dark:border-slate-800 dark:bg-slate-900 dark:shadow-2xl">

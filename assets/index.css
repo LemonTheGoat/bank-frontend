@@ -51,3 +51,18 @@ body {
   opacity: 0;
   transform: scale(0.96);
 }
+
+/* Lock mobile input font-size and touch-action to prevent browser auto-zoom and pinch-zoom */
+@media screen and (max-width: 768px) {
+  html,
+  body {
+    touch-action: manipulation;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+    touch-action: manipulation;
+  }
+}

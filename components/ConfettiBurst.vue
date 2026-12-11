@@ -77,17 +77,19 @@ onBeforeUnmount(() => clearTimeout(cleanupTimer));
 </script>
 
 <template>
-  <div v-if="particles.length" aria-hidden="true" class="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
-    <!-- Origin at the center of the screen so the burst spreads past the modal card -->
-    <div class="absolute left-1/2 top-1/2">
-      <span
-        v-for="particle in particles"
-        :key="particle.id"
-        :class="`confetti-particle absolute -left-1.5 -top-2 shadow-[0_0_6px_rgba(16,185,129,0.5)] ${particle.shape} ${particle.color} ${particle.extra}`"
-        :style="particle.style"
-      ></span>
+  <Teleport to="body">
+    <div v-if="particles.length" aria-hidden="true" class="pointer-events-none fixed inset-0 z-[9999] overflow-hidden">
+      <!-- Origin at the center of the screen so the burst spreads past the modal card -->
+      <div class="absolute left-1/2 top-1/2">
+        <span
+          v-for="particle in particles"
+          :key="particle.id"
+          :class="`confetti-particle absolute -left-1.5 -top-2 shadow-[0_0_6px_rgba(16,185,129,0.5)] ${particle.shape} ${particle.color} ${particle.extra}`"
+          :style="particle.style"
+        ></span>
+      </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
