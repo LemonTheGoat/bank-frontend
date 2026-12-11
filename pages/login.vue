@@ -17,7 +17,7 @@ const handleSubmit = () => {
     accountStore.login();
 
     setTimeout(() => {
-      navigateTo('/dashboard');
+      navigateTo('/mobile');
     }, 1500);
   }
 };
@@ -104,7 +104,7 @@ const handleNavigateToRegister = () => {
               Login
             </h1>
             <p class="mt-4 text-sm text-slate-600 dark:text-white/70">
-              Welcome back! Log in to access your SecureBank Web Portal.
+              Welcome back! Log in to access your SecureBank Mobile App.
             </p>
           </div>
 

@@ -17,7 +17,9 @@ logs
 .DS_Store
 .fleet
 .idea
+.tmp
 
 # Local env files
+.env
+.env.*
 !.env.example
-config.bat

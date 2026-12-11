@@ -122,7 +122,7 @@ const handleCreateAccount = () => {
     policyAccepted: policyConsent.value,
   });
 
-  navigateTo('/dashboard');
+  navigateTo('/mobile');
 };
 
 const handleNavigateToLogin = () => {
