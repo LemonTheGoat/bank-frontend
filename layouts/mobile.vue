@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   ArrowDownToLine, Banknote, CreditCard, FileText, Home, LayoutGrid,
@@ -28,12 +28,22 @@ const onKeydown = (e) => {
   }
 };
 
+useHead({
+  htmlAttrs: { class: 'mobile-shell-lock' },
+  bodyAttrs: { class: 'mobile-shell-lock' }
+});
+
 onMounted(() => {
   syncFromDocument();
+  document.documentElement.classList.add('mobile-shell-lock');
+  document.body.classList.add('mobile-shell-lock');
   window.addEventListener('keydown', onKeydown);
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(slideTimer);
+  document.documentElement.classList.remove('mobile-shell-lock');
+  document.body.classList.remove('mobile-shell-lock');
   window.removeEventListener('keydown', onKeydown);
 });
 
@@ -69,11 +79,40 @@ const isDark = computed(() => theme.value === 'dark');
 const isActive = (to) => route.path === to;
 const activeIndex = computed(() => TABS.findIndex((tab) => isActive(tab.to)));
 const trackIndex = computed(() => Math.max(activeIndex.value, 0));
+
+const isSliding = ref(false);
+let slideTimer = null;
+
+watch(trackIndex, () => {
+  isSliding.value = true;
+  clearTimeout(slideTimer);
+  slideTimer = setTimeout(() => {
+    isSliding.value = false;
+  }, 520);
+}, { flush: 'sync' });
+
+const getPaneStyle = (index) => {
+  const offset = index - trackIndex.value;
+  if (offset === 0 && !isSliding.value) {
+    return {
+      transform: 'none',
+      visibility: 'visible',
+      pointerEvents: 'auto',
+    };
+  }
+  return {
+    transform: `translateX(${offset * 100}%)`,
+    visibility: isSliding.value || offset === 0 ? 'visible' : 'hidden',
+    pointerEvents: offset === 0 ? 'auto' : 'none',
+  };
+};
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-100 font-['Outfit',sans-serif] text-slate-900 antialiased transition-colors duration-300 dark:bg-slate-900 dark:text-slate-100">
-    <div class="mobile-app relative mx-auto flex h-[100dvh] max-w-md flex-col overflow-x-clip border-x border-slate-200 bg-slate-50 transition-colors duration-300 dark:border-slate-800 dark:bg-slate-950">
+  <div class="fixed inset-0 overflow-hidden overscroll-none bg-slate-100 font-['Outfit',sans-serif] text-slate-900 antialiased transition-colors duration-300 dark:bg-slate-900 dark:text-slate-100">
+    <div class="mobile-app relative mx-auto flex h-full w-full max-w-md flex-col overflow-hidden border-x border-slate-200 bg-slate-50 transition-colors duration-300 dark:border-slate-800 dark:bg-slate-950">
+      <!-- Placed at the top of the phone frame so client Teleports resolve immediately -->
+      <div id="mobile-modal-root"></div>
 
       <!-- ================= AMBIENT GLOW ================= -->
       <div aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
@@ -117,22 +156,29 @@ const trackIndex = computed(() => Math.max(activeIndex.value, 0));
       </header>
 
       <!-- ================= SCREEN TRACK ================= -->
-      <!-- All three screens stay mounted side-by-side; the track slides between them -->
+      <!-- All three screens stay mounted; active pane drops CSS transform at rest for native mobile compositor scrolling -->
       <main class="relative z-10 min-h-0 flex-1 overflow-hidden">
-        <div
-          class="flex h-full w-[300%] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-          :style="{ transform: `translateX(-${trackIndex * (100 / 3)}%)` }"
+        <section
+          :aria-hidden="trackIndex !== 0"
+          :style="getPaneStyle(0)"
+          class="mobile-scroll-pane absolute inset-0 overflow-y-auto overflow-x-hidden p-4 pb-36 touch-pan-y transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
         >
-          <section class="h-full w-1/3 shrink-0 overflow-y-auto overflow-x-hidden p-4 pb-36">
-            <MobileHomeScreen />
-          </section>
-          <section class="h-full w-1/3 shrink-0 overflow-y-auto overflow-x-hidden p-4 pb-36">
-            <MobileCardsScreen />
-          </section>
-          <section class="h-full w-1/3 shrink-0 overflow-y-auto overflow-x-hidden p-4 pb-36">
-            <MobileLoansScreen />
-          </section>
-        </div>
+          <MobileHomeScreen />
+        </section>
+        <section
+          :aria-hidden="trackIndex !== 1"
+          :style="getPaneStyle(1)"
+          class="mobile-scroll-pane absolute inset-0 overflow-y-auto overflow-x-hidden p-4 pb-36 touch-manipulation transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+        >
+          <MobileCardsScreen />
+        </section>
+        <section
+          :aria-hidden="trackIndex !== 2"
+          :style="getPaneStyle(2)"
+          class="mobile-scroll-pane absolute inset-0 overflow-y-auto overflow-x-hidden p-4 pb-36 touch-pan-y transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+        >
+          <MobileLoansScreen />
+        </section>
 
         <!-- Route pages stay mounted as empty shells so /mobile, /mobile/cards, /mobile/loans still resolve -->
         <div class="hidden"><slot /></div>
@@ -233,7 +279,7 @@ const trackIndex = computed(() => Math.max(activeIndex.value, 0));
 
       <!-- ================= GOTYME-INSPIRED FLOATING CENTER HUB ORB ================= -->
       <!-- Positioned cleanly above the 3-tab bottom dock so Home, Cards, and Loans stay 100% unobstructed -->
-      <div class="pointer-events-none fixed bottom-[4.35rem] left-1/2 z-[45] flex w-full max-w-md -translate-x-1/2 justify-center">
+      <div class="fixed bottom-[4.35rem] left-1/2 z-[45] -translate-x-1/2">
         <button
           type="button"
           :aria-expanded="hubOpen"
@@ -278,9 +324,6 @@ const trackIndex = computed(() => Math.max(activeIndex.value, 0));
           </span>
         </button>
       </div>
-
-      <!-- Mobile modals render here so they inherit the Outfit font from the phone frame -->
-      <div id="mobile-modal-root"></div>
 
       <!-- Hub-triggered Banking Modals -->
       <DepositModal :is-open="hubDepositOpen" @close="hubDepositOpen = false" />

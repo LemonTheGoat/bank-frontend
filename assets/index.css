@@ -52,6 +52,20 @@ body {
   transform: scale(0.96);
 }
 
+/* Lock outer document scroll when the fixed mobile app shell is mounted so only the active pane scrolls */
+html.mobile-shell-lock,
+body.mobile-shell-lock {
+  overflow: hidden !important;
+  height: 100% !important;
+  width: 100% !important;
+  overscroll-behavior: none !important;
+}
+
+.mobile-scroll-pane {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 /* Lock mobile input font-size and touch-action to prevent browser auto-zoom and pinch-zoom */
 @media screen and (max-width: 768px) {
   html,

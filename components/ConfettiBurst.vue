@@ -1,134 +1,205 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-const LIFETIME_MS = 1900;
-const COLORS = ['bg-emerald-400', 'bg-emerald-300', 'bg-teal-300', 'bg-amber-300', 'bg-white'];
-const SHAPES = [
-  'h-4 w-2.5 rounded-sm',
-  'h-3 w-3 rounded-full',
-  'h-2.5 w-3 rounded-[2px]'
+const COLORS = [
+  '#10b981', // emerald-500
+  '#059669', // emerald-600
+  '#34d399', // emerald-400
+  '#14b8a6', // teal-500
+  '#2dd4bf', // teal-400
+  '#f59e0b', // amber-500
+  '#fbbf24', // amber-400
+  '#38bdf8', // sky-400
 ];
 
-// Three depth planes: foreground pieces rush toward the camera, background pieces recede
-const DEPTHS = {
-  foreground: {
-    peak: 1.5,
-    distance: [160, 320],
-    depth: [120, 200],
-    extra: 'confetti-foreground'
-  },
-  midground: {
-    peak: 1,
-    distance: [110, 240],
-    depth: [0, 60],
-    extra: ''
-  },
-  background: {
-    peak: 0.7,
-    distance: [70, 180],
-    depth: [-200, -120],
-    extra: 'confetti-background'
-  }
-};
+const SHAPES = ['ribbon', 'square', 'circle'];
 
-const DEPTH_PLAN = [
-  ...Array(20).fill('foreground'),
-  ...Array(36).fill('midground'),
-  ...Array(24).fill('background')
-];
+const canvasEl = ref(null);
+const isVisible = ref(true);
+
+let rafId = 0;
+let waveTimer = 0;
+let particles = [];
+let lastWidth = 0;
+let lastHeight = 0;
+let lastDpr = 0;
 
 const rand = (min, max) => min + Math.random() * (max - min);
 
-const particles = ref([]);
-let cleanupTimer = null;
-
-const spawn = () => {
-  particles.value = DEPTH_PLAN.map((depthName, i) => {
-    const depth = DEPTHS[depthName];
-    const angle = rand(0, Math.PI * 2);
-    const distance = rand(...depth.distance);
+const getViewportBox = () => {
+  const vv = window.visualViewport;
+  if (vv && vv.width > 0 && vv.height > 0) {
     return {
-      id: i,
-      shape: SHAPES[i % SHAPES.length],
-      color: COLORS[i % COLORS.length],
-      extra: depth.extra,
-      style: {
-        '--dx': `${(Math.cos(angle) * distance).toFixed(1)}px`,
-        '--dy': `${(Math.sin(angle) * distance).toFixed(1)}px`,
-        '--dz': `${rand(...depth.depth).toFixed(1)}px`,
-        '--peak': depth.peak,
-        '--rx': `${Math.round(rand(-540, 540))}deg`,
-        '--ry': `${Math.round(rand(-540, 540))}deg`,
-        '--rz': `${Math.round(rand(-360, 360))}deg`,
-        animationDelay: `${Math.round(rand(0, 100))}ms`
-      }
+      width: Math.round(vv.width),
+      height: Math.round(vv.height),
+      top: Math.round(vv.offsetTop || 0),
+      left: Math.round(vv.offsetLeft || 0),
     };
-  });
+  }
+  return {
+    width: window.innerWidth || document.documentElement.clientWidth || 375,
+    height: window.innerHeight || document.documentElement.clientHeight || 667,
+    top: 0,
+    left: 0,
+  };
+};
+
+const syncCanvasSize = (canvas, ctx) => {
+  const box = getViewportBox();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  canvas.style.top = `${box.top}px`;
+  canvas.style.left = `${box.left}px`;
+  canvas.style.width = `${box.width}px`;
+  canvas.style.height = `${box.height}px`;
+
+  if (box.width !== lastWidth || box.height !== lastHeight || dpr !== lastDpr) {
+    lastWidth = box.width;
+    lastHeight = box.height;
+    lastDpr = dpr;
+    canvas.width = Math.max(1, Math.floor(box.width * dpr));
+    canvas.height = Math.max(1, Math.floor(box.height * dpr));
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return box;
+};
+
+const createBurst = (originX, originY, count, angleMin, angleMax, speedMin, speedMax) => {
+  for (let i = 0; i < count; i += 1) {
+    const angle = rand(angleMin, angleMax);
+    const speed = rand(speedMin, speedMax);
+    const shape = SHAPES[i % SHAPES.length];
+    particles.push({
+      x: originX + rand(-12, 12),
+      y: originY + rand(-12, 12),
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - rand(1.5, 4.2),
+      w: shape === 'ribbon' ? rand(9, 13) : rand(6.5, 9),
+      h: shape === 'ribbon' ? rand(4.5, 6.5) : rand(6.5, 9),
+      r: rand(3.5, 5),
+      shape,
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      rotation: rand(0, Math.PI * 2),
+      rotationSpeed: rand(-0.18, 0.18),
+      tilt: rand(0, Math.PI * 2),
+      tiltSpeed: rand(0.12, 0.28),
+      wobble: rand(0, Math.PI * 2),
+      wobbleSpeed: rand(0.07, 0.15),
+      life: 0,
+      maxLife: rand(85, 130), // ~1.4s - 2.1s at 60fps
+    });
+  }
+};
+
+const startConfetti = () => {
+  const canvas = canvasEl.value;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Dismiss mobile virtual keyboard focus cleanly if an input was just submitted
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    const tag = document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      document.activeElement.blur();
+    }
+  }
+
+  const box = syncCanvasSize(canvas, ctx);
+
+  // Wave 1: immediate center burst right over the receipt checkmark badge
+  createBurst(box.width * 0.5, box.height * 0.4, 56, 0, Math.PI * 2, 4.5, 12.5);
+
+  // Wave 2: side celebratory cannons after 160ms (also catches post-keyboard viewport settle on phones)
+  waveTimer = window.setTimeout(() => {
+    waveTimer = 0;
+    const nextBox = getViewportBox();
+    createBurst(nextBox.width * 0.18, nextBox.height * 0.56, 24, -Math.PI * 0.48, -Math.PI * 0.15, 7, 13.5);
+    createBurst(nextBox.width * 0.82, nextBox.height * 0.56, 24, -Math.PI * 0.85, -Math.PI * 0.52, 7, 13.5);
+  }, 160);
+
+  let lastTime = performance.now();
+
+  const tick = (now) => {
+    const dt = Math.min(Math.max((now - lastTime) / 16.6667, 0.25), 2.5);
+    lastTime = now;
+
+    const currentBox = syncCanvasSize(canvas, ctx);
+    ctx.clearRect(0, 0, currentBox.width, currentBox.height);
+
+    const drag = Math.pow(0.962, dt);
+    let aliveCount = 0;
+
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) continue;
+
+      aliveCount += 1;
+
+      p.vx *= drag;
+      p.vy = p.vy * drag + 0.24 * dt;
+      p.wobble += p.wobbleSpeed * dt;
+      p.x += p.vx * dt + Math.sin(p.wobble) * 0.65 * dt;
+      p.y += p.vy * dt;
+      p.rotation += p.rotationSpeed * dt;
+      p.tilt += p.tiltSpeed * dt;
+
+      const fadeStart = p.maxLife * 0.68;
+      const alpha = p.life > fadeStart
+        ? Math.max(0, 1 - (p.life - fadeStart) / (p.maxLife - fadeStart))
+        : 1;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rotation);
+      ctx.scale(1, Math.max(0.22, Math.abs(Math.cos(p.tilt))));
+      ctx.fillStyle = p.color;
+
+      if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      }
+
+      ctx.restore();
+    }
+
+    if (aliveCount > 0 || waveTimer !== 0) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      isVisible.value = false;
+    }
+  };
+
+  rafId = window.requestAnimationFrame(tick);
 };
 
 onMounted(() => {
-  spawn();
-  cleanupTimer = setTimeout(() => {
-    particles.value = [];
-  }, LIFETIME_MS);
+  // Wait one animation frame so Teleport target & modal transition settle cleanly on mobile browsers
+  rafId = window.requestAnimationFrame(() => {
+    startConfetti();
+  });
 });
 
-onBeforeUnmount(() => clearTimeout(cleanupTimer));
+onBeforeUnmount(() => {
+  if (rafId) window.cancelAnimationFrame(rafId);
+  if (waveTimer) window.clearTimeout(waveTimer);
+  particles = [];
+});
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="particles.length" aria-hidden="true" class="pointer-events-none fixed inset-0 z-[9999] overflow-hidden">
-      <!-- Origin at the center of the screen so the burst spreads past the modal card -->
-      <div class="absolute left-1/2 top-1/2">
-        <span
-          v-for="particle in particles"
-          :key="particle.id"
-          :class="`confetti-particle absolute -left-1.5 -top-2 shadow-[0_0_6px_rgba(16,185,129,0.5)] ${particle.shape} ${particle.color} ${particle.extra}`"
-          :style="particle.style"
-        ></span>
-      </div>
-    </div>
+    <canvas
+      v-if="isVisible"
+      ref="canvasEl"
+      aria-hidden="true"
+      style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483647;"
+    ></canvas>
   </Teleport>
 </template>
-
-<style scoped>
-.confetti-particle {
-  animation: confetti-burst 1.8s cubic-bezier(0.16, 1, 0.3, 1) both;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-}
-
-.confetti-foreground {
-  filter: blur(0.6px);
-}
-
-.confetti-background {
-  filter: blur(0.5px);
-}
-
-@keyframes confetti-burst {
-  0% {
-    transform: perspective(600px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(0.5);
-    opacity: 1;
-  }
-  35% {
-    transform: perspective(600px) translate3d(var(--dx), var(--dy), var(--dz)) rotateX(calc(var(--rx) * 0.5)) rotateY(calc(var(--ry) * 0.5)) rotateZ(calc(var(--rz) * 0.5)) scale(var(--peak));
-    opacity: 1;
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    transform: perspective(600px) translate3d(calc(var(--dx) * 1.1), calc(var(--dy) + 180px), calc(var(--dz) - 40px)) rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz)) scale(calc(var(--peak) * 0.9));
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .confetti-particle {
-    animation: none;
-    opacity: 0;
-  }
-}
-</style>

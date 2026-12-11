@@ -181,19 +181,21 @@ const onScanned = (recipient) => {
       </ul>
     </section>
 
-    <!-- Teleported so the sliding track's transform doesn't trap fixed-position overlays -->
-    <Teleport to="#mobile-modal-root">
-      <TransferModal
-        :is-open="transferOpen"
-        :current-balance="accountStore.account.balance"
-        :initial-destination="transferPrefill"
-        @close="transferOpen = false"
-      />
+    <!-- Teleported on client so fixed-position overlays sit cleanly at the mobile root -->
+    <ClientOnly>
+      <Teleport to="#mobile-modal-root">
+        <TransferModal
+          :is-open="transferOpen"
+          :current-balance="accountStore.account.balance"
+          :initial-destination="transferPrefill"
+          @close="transferOpen = false"
+        />
 
-      <DepositModal :is-open="depositOpen" @close="depositOpen = false" />
+        <DepositModal :is-open="depositOpen" @close="depositOpen = false" />
 
-      <QrScannerModal :is-open="scanOpen" @close="scanOpen = false" @scanned="onScanned" />
-    </Teleport>
+        <QrScannerModal :is-open="scanOpen" @close="scanOpen = false" @scanned="onScanned" />
+      </Teleport>
+    </ClientOnly>
   </div>
 </template>
 
