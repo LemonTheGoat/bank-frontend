@@ -6,7 +6,7 @@ import {
   mockTransactions,
   mockUser,
   pendingApprovals as seedApprovals,
-} from '../../utils/mockData.js';
+} from '~/utils/mockData.js';
 
 export const MINIMUM_BALANCE = 500;
 export const ANNUAL_INTEREST_RATE = 0.04;
